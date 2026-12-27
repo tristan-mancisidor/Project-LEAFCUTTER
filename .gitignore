@@ -1,0 +1,12 @@
+node_modules/
+state/
+colony/inbox/*
+colony/outcomes/*
+!colony/*/.gitkeep
+.env*
+!.env.example
+.scrub-terms
+*.pem
+*.key
+*.log
+.DS_Store

@@ -1,0 +1,26 @@
+{
+  "name": "project-leafcutter",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A starter colony of AI agents that share the work and learn from their mistakes.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node web/server.ts --demo",
+    "start:real": "node --env-file-if-exists=.env web/server.ts",
+    "demo": "node demo/run.ts",
+    "test": "node --test 'tests/*.test.ts'",
+    "typecheck": "tsc",
+    "scan": "tools/privacy_scan.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

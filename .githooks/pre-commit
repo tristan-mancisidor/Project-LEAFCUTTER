@@ -1,0 +1,3 @@
+#!/bin/sh
+# Looks for keys and personal details before each commit. Turn it on with: git config core.hooksPath .githooks
+exec tools/privacy_scan.sh

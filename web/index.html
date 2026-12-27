@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafcutter</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<header>
+  <span class="name">Leafcutter</span>
+  <button id="stop" class="plain" hidden>Stop</button>
+</header>
+<canvas id="trail" aria-hidden="true"></canvas>
+<main>
+  <section id="now" aria-live="polite"></section>
+  <section id="team" aria-label="The team"></section>
+  <section id="book" aria-label="Lessons"></section>
+  <details id="log"><summary>Everything they did</summary><p id="whole"></p><ol></ol></details>
+</main>
+<p id="oops" role="alert"></p>
+<script type="module" src="/app.js"></script>
+</html>
