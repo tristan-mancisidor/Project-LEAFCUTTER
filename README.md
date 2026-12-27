@@ -17,7 +17,7 @@ Every organization has work that is boring, constant and easy to get wrong: matc
 - **Nonprofits, schools and small groups.** Give the paperwork to the team and keep people on the work that needs people.
 - **Individuals.** It runs on one computer. Use it for your own bills, forms or freelance paperwork.
 
-![The sample swarm at work. Nine kinds of agent share 36 papers, and several copies of the matcher and the pricer are busy at once.](docs/screen.png)
+![The sample swarm at work. Nine kinds of agent share 36 documents, and several copies of the matcher and the pricer are busy at once.](docs/screen.png)
 
 ## Try it
 
@@ -48,7 +48,7 @@ flowchart LR
 - **Trust is earned.** A new agent does a few jobs and waits for a look. Good work earns it more room.
 - **They ask for more.** When the inbox is empty, the team suggests what to do next.
 
-In the sample week, the work grows from 24 papers a day to 60. The questions for a person go from 9 to 4.
+In the sample week, the work grows from 24 documents a day to 60. The questions for a person go from 9 to 4.
 
 ## Use it for your own work
 

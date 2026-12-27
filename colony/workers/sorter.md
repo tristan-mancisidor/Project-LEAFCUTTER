@@ -1,6 +1,6 @@
 ---
 name: sorter
-job: Say what each paper is.
+job: Say what each document is.
 answers: kind(bill | delivery | question)
 judged: kind
 ---

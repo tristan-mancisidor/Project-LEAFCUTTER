@@ -23,7 +23,7 @@ const SUPPLIERS = new Map([['bills@mossbank.example.com', 'Mossbank Pots'], ['ac
 export const tools: Tools = {
   lookups: {
     'orders.find': {
-      about: 'The order that this paper names.',
+      about: 'The order that this document names.',
       run: ({ task }) => orders.find((o) => o.order_no === orderNo(task)) ?? null,
     },
     'bills.seen': {
