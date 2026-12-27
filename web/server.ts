@@ -28,7 +28,7 @@ const MAX_BODY = 10_000
 
 const view = (colony: Colony, week?: Week) => ({
   workers: colony.team().map((w) => ({
-    name: w.name, job: w.job, ...colony.s.trust[w.name]!, busy: colony.busy.has(w.name),
+    name: w.name, job: w.job, ...colony.s.trust[w.name]!, busy: colony.busy.get(w.name) ?? 0,
     done: colony.s.tasks.filter((t) => t.steps[w.name]).length,
   })),
   cards: colony.cards(), lessons: colony.s.lessons, waste: colony.s.waste,
@@ -38,16 +38,18 @@ const view = (colony: Colony, week?: Week) => ({
 })
 
 export function createApp(colony: Colony, key: string, week?: Week) {
+  // The work goes on after the answer, so the screen can show it and stays quick.
+  const go = (work: Promise<unknown>) => { work.catch((e: Error) => colony.log.add('team', 'failed', e.message)) }
   const routes: Record<string, (b: Record<string, unknown>) => unknown> = {
     answer: async (b) => {
       const fix = b.fix && typeof b.fix === 'object' ? b.fix as { worker: string; right: Answers } : undefined
       await colony.answer(String(b.id), String(b.hash), b.yes === true, fix && { worker: String(fix.worker), right: Object(fix.right) })
-      await colony.run()
+      go(colony.run())
     },
     undo: (b) => colony.undoLesson(String(b.id)),
     stop: () => colony.stop(),
-    start: async () => { colony.start(); await colony.run() },
-    ...(week && { day: () => week.nextDay() }),
+    start: () => { colony.start(); go(colony.run()) },
+    ...(week && { day: () => go(week.nextDay()) }),
   }
   const good = Buffer.from(key)
   const hasKey = (k: unknown) => typeof k === 'string' && Buffer.byteLength(k) === good.length && timingSafeEqual(Buffer.from(k), good)
@@ -92,7 +94,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (demo) process.on('exit', () => rmSync(state, { recursive: true, force: true }))
   for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => process.exit(0))
   const store = new Store(state)
-  const colony = new Colony({ config: loadConfig(dir, tools), tools, brain: demo ? demoBrain : await ClaudeBrain.connect(), store, log: new Log(join(state, 'log.jsonl')) })
+  const colony = new Colony({ config: loadConfig(dir, tools), tools, brain: demo ? demoBrain(450) : await ClaudeBrain.connect(), store, log: new Log(join(state, 'log.jsonl')) })
   const week = demo ? new Week(colony) : undefined
 
   if (!demo) {

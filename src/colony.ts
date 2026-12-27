@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { Log, sha256 } from './log.ts'
 import { Store } from './store.ts'
+import { said } from './types.ts'
 import type { ActionRecord, Answers, Brain, Config, Level, Step, Task, Tools, Trust, Worker, WorkInput, WorkResult } from './types.ts'
 
 const LEVELS: Level[] = ['new', 'trusted', 'veteran']
@@ -25,7 +26,11 @@ export type Card = {
 export class Colony {
   config: Config; tools: Tools; brain: Brain; store: Store; log: Log
   today = () => new Date().toISOString().slice(0, 10)
-  busy = new Set<string>()
+  /** How many copies of each worker are busy now. */
+  busy = new Map<string, number>()
+  #taken = new Set<string>()
+  /** How many callers wait for their turn. */
+  #line = 0
   #reserved = 0
   #turn: Promise<unknown> = Promise.resolve()
 
@@ -43,7 +48,8 @@ export class Colony {
 
   /** One thing at a time, so two clicks or a click and a timer cannot change the same work together. */
   #queue<T>(job: () => Promise<T>): Promise<T> {
-    const run = this.#turn.then(job)
+    this.#line++
+    const run = this.#turn.then(() => { this.#line--; return job() })
     this.#turn = run.catch(() => {})
     return run
   }
@@ -59,21 +65,60 @@ export class Colony {
 
   // --- Work -------------------------------------------------------------------
 
-  /** Does all waiting work. Tasks move together, one worker at a time, so each worker can see the earlier bills. */
+  /**
+   * Does all waiting work. The tasks are one shared list. Each free agent takes the first job that is ready,
+   * so many workers, and many copies of one worker, are busy at the same time.
+   */
   run = () => this.#queue(async () => {
-    const waiting = this.s.tasks.filter((t) => t.status === 'waiting')
-    if (!waiting.length) return
-    for (const worker of this.#inOrder()) await this.#many(waiting, (t) => this.#step(t, worker))
-    for (const t of waiting) if (t.status === 'waiting' && !this.s.stopped && this.#finished(t)) t.status = 'done'
+    const going = new Set<Promise<void>>()
+    let rest = false
+    for (;;) {
+      // A person or some news is waiting for its turn. Finish what is going on, then let them in.
+      const job = rest || this.#line || going.size >= this.config.limits.agentsAtOnce ? undefined : this.#nextJob()
+      if (job) {
+        const [task, worker] = job
+        const id = `${task.id}/${worker.name}`
+        this.#taken.add(id)
+        const work: Promise<void> = this.#step(task, worker).then((ok) => {
+          if (!ok) rest = true
+          this.#taken.delete(id)
+          going.delete(work)
+          this.#close(task)
+        })
+        going.add(work)
+      } else if (going.size) await Promise.race(going)
+      else break
+    }
+    for (const t of this.s.tasks) this.#close(t)
     this.store.save()
     if (!this.s.tasks.some((t) => t.status === 'waiting')) await this.#askForWork()
   })
 
+  /** The first job that can start now. Old tasks go first, so that work gets finished. */
+  #nextJob(): [Task, Worker] | undefined {
+    const team = this.#inOrder()
+    const held = new Set(team.filter((w) => this.#held(w)).map((w) => w.name))
+    const behind = new Set<string>()
+    for (const t of this.s.tasks) if (t.status === 'waiting') {
+      for (const w of team) if (!held.has(w.name) && !(w.waits && behind.has(w.waits)) && this.#ready(t, w)) return [t, w]
+      for (const w of team) if (w.waits && !this.#settled(t, this.#worker(w.waits))) behind.add(w.waits)
+    }
+    return undefined
+  }
+
+  /** A new worker does only a few jobs before people have seen them. Then the rest of the work can flow. */
+  #held(w: Worker) {
+    const { level, streak } = this.s.trust[w.name]!
+    if (level !== 'new') return false
+    const open = this.s.tasks.reduce((n, t) => n + (t.steps[w.name]?.records.some((r) => r.status === 'asked') ? 1 : 0), 0)
+    return open + (this.busy.get(w.name) ?? 0) >= this.config.limits.promoteAfter.new - streak
+  }
+
   /** The team in the order that work moves. */
   team = () => this.#inOrder()
   #inOrder() {
-    const depth = (w: Worker): number => w.after ? 1 + depth(this.#worker(w.after)) : 0
-    return [...this.config.workers].sort((a, b) => depth(a) - depth(b))
+    const depth = (w: Worker): number => Math.max(-1, ...w.after.map((p) => depth(this.#worker(p)))) + 1
+    return this.config.workers.map((w) => ({ w, d: depth(w) })).sort((a, b) => a.d - b.d).map((x) => x.w)
   }
   #worker(name: string) {
     const w = this.config.workers.find((x) => x.name === name)
@@ -81,30 +126,33 @@ export class Colony {
     return w
   }
 
-  #applies(task: Task, w: Worker) {
+  #applies(task: Task, w: Worker): boolean {
     if (task.only) return task.only === w.name
-    if (w.after && !this.#applies(task, this.#worker(w.after))) return false
+    if (w.after.length && !w.after.some((p) => this.#applies(task, this.#worker(p)))) return false
     if (!w.when) return true
-    const got = task.steps[w.when.worker]?.answers[w.when.answer]
+    const step = task.steps[w.when.worker]
+    const got = step && said(step)[w.when.answer]
     return got !== undefined && (got === w.when.value) !== w.when.not
   }
-  #finished = (task: Task) => this.config.workers.every((w) => task.steps[w.name] || !this.#applies(task, w))
-
-  async #many(tasks: Task[], job: (t: Task) => Promise<void>) {
-    const left = [...tasks]
-    await Promise.all(Array.from({ length: this.config.limits.workersAtOnce }, async () => {
-      for (let t = left.shift(); t; t = left.shift()) await job(t)
-    }))
+  #parentsDone = (task: Task, w: Worker) => !!task.only || w.after.every((p) => this.#settled(task, this.#worker(p)))
+  /** This worker is done with the task, or it is sure that the task does not need it. */
+  #settled = (task: Task, w: Worker): boolean => !!task.steps[w.name] || (this.#parentsDone(task, w) && !this.#applies(task, w))
+  #ready = (task: Task, w: Worker) =>
+    !task.steps[w.name] && !this.#taken.has(`${task.id}/${w.name}`) && this.#parentsDone(task, w) && this.#applies(task, w)
+  #close(task: Task) {
+    if (task.status === 'waiting' && !this.s.stopped && this.config.workers.every((w) => this.#settled(task, w))) task.status = 'done'
   }
 
-  async #step(task: Task, worker: Worker) {
-    if (task.status !== 'waiting' || task.steps[worker.name] || !this.#applies(task, worker)) return
-    if (!task.only && worker.after && !task.steps[worker.after]) return
-    this.busy.add(worker.name)
+  #begin = (name: string) => this.busy.set(name, (this.busy.get(name) ?? 0) + 1)
+  #end = (name: string) => this.busy.set(name, this.busy.get(name)! - 1)
+
+  /** One job. The answer is false when the team must rest. */
+  async #step(task: Task, worker: Worker): Promise<boolean> {
+    this.#begin(worker.name)
     try {
       const ctx = this.#context(task)
       const input: WorkInput = structuredClone({
-        text: task.text, before: Object.fromEntries(Object.values(task.steps).map((s) => [s.worker, s.answers])),
+        text: task.text, before: Object.fromEntries(Object.values(task.steps).map((s) => [s.worker, said(s)])),
         found: Object.fromEntries(worker.lookups.map((l) => [l, this.tools.lookups[l]!.run(ctx) ?? null])),
       })
       const out = await this.#think(worker, input, this.lessonsFor(worker.name))
@@ -117,14 +165,15 @@ export class Colony {
       task.steps[worker.name] = step
       this.log.add(worker.name, 'worked', `${task.id} ${JSON.stringify(out.answers)}`)
       for (const r of step.records) await this.#gate(task, worker, step, r)
-      this.store.save()
+      this.store.saveSoon()
     } catch (e) {
-      if (e instanceof Resting) return
+      if (e instanceof Resting) return false
       task.status = 'failed'
       task.error = (e as Error).message
       this.log.add(worker.name, 'failed', `${task.id} ${task.error}`)
       this.store.save()
-    } finally { this.busy.delete(worker.name) }
+    } finally { this.#end(worker.name) }
+    return true
   }
 
   #context = (task: Task) => ({ task, tasks: this.s.tasks, dir: this.store.dir ?? tmpdir() })
@@ -154,7 +203,8 @@ export class Colony {
       r.error = (e as Error).message
     }
     this.log.add(who, r.status, `${r.id} ${r.name}`)
-    this.store.save()
+    // After a crash here, the saved `doing` makes a person check. The step is never done twice.
+    this.store.saveSoon()
   }
 
   /** Every call to the model goes through here. */
@@ -247,17 +297,14 @@ export class Colony {
     await this.#learn(task, worker, step, right)
   }
 
-  #comesAfter(name: string, first: string) {
-    for (let p = this.#worker(name).after; p; p = this.#worker(p).after) if (p === first) return true
-    return false
-  }
+  #comesAfter = (name: string, first: string): boolean => this.#worker(name).after.some((p) => p === first || this.#comesAfter(p, first))
   #same = (w: Worker, a: Answers, b: Answers) => w.judged.every((j) => a[j]?.trim().toLowerCase() === b[j]?.trim().toLowerCase())
 
   /** Turns a mistake into a lesson. The lesson stays only if it fixes this mistake and breaks no past work. */
   async #learn(task: Task, worker: Worker, step: Step, right: Answers) {
     const thrownOut: { text: string; why: string }[] = []
     let kept: string | null = null
-    this.busy.add(worker.name)
+    this.#begin(worker.name)
     try {
       while (!kept && thrownOut.length < 2) {
         const idea = await this.#spend(() => this.brain.teach({
@@ -280,7 +327,7 @@ export class Colony {
     } catch (e) {
       // A stop, a spent budget or a failed call ends the lesson. The mistake stays on record.
       thrownOut.push({ text: '', why: e instanceof Resting ? 'The team was resting.' : (e as Error).message })
-    } finally { this.busy.delete(worker.name) }
+    } finally { this.#end(worker.name) }
     const trust = this.s.trust[worker.name]!
     if (kept) trust.streak = 0
     else this.#move(worker.name, trust, -1)
@@ -306,8 +353,8 @@ export class Colony {
       const cases = this.#cases(w)
       // Actions never run here. Only the answers are compared.
       const results: boolean[] = []
-      for (let i = 0; i < cases.length; i += this.config.limits.workersAtOnce)
-        results.push(...await Promise.all(cases.slice(i, i + this.config.limits.workersAtOnce).map((c) => passes(w, c))))
+      for (let i = 0; i < cases.length; i += this.config.limits.agentsAtOnce)
+        results.push(...await Promise.all(cases.slice(i, i + this.config.limits.agentsAtOnce).map((c) => passes(w, c))))
       tested += results.length
       broke += results.filter((ok) => !ok).length
     }

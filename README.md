@@ -1,8 +1,8 @@
 # Project LEAFCUTTER
 
-**A team of AI agents that takes on repetitive work, and gets better at it by learning from its own mistakes.**
+**A swarm of AI agents that takes on repetitive work, and gets better at it by learning from its own mistakes.**
 
-Every organization has work that is boring, constant and easy to get wrong: matching bills to orders, sorting requests, chasing missing details. LEAFCUTTER is a free starter kit for handing that work to a team of agents. You describe the jobs in plain words. The team does them, shares what it learns, and asks for more when it runs out.
+Every organization has work that is boring, constant and easy to get wrong: matching bills to orders, sorting requests, chasing missing details. LEAFCUTTER is a free starter kit for handing that work to a swarm of agents. You describe the jobs in plain words. The agents share the work, share what they learn, and ask for more when they run out.
 
 ## What it does for you
 
@@ -17,7 +17,7 @@ Every organization has work that is boring, constant and easy to get wrong: matc
 - **Nonprofits, schools and small groups.** Give the paperwork to the team and keep people on the work that needs people.
 - **Individuals.** It runs on one computer. Use it for your own bills, forms or freelance paperwork.
 
-![One question from the team: Email Quillwort Seeds? The full email shows above the Yes and No buttons.](docs/screen.png)
+![The sample swarm at work. Nine kinds of agent share 36 papers, and several copies of the matcher and the pricer are busy at once.](docs/screen.png)
 
 ## Try it
 
@@ -27,27 +27,28 @@ You need [Node](https://nodejs.org) 22.18 or newer. The demo is free and needs n
 npm start
 ```
 
-Open the link it prints. A new team starts work at a made-up garden shop, and you see its first three days. For the same week in the terminal, run `npm run demo`.
+Open the link it prints. Nine kinds of agent start work at a made-up garden shop, and 120 bills, delivery slips and customer questions come in over three days. For the same week in the terminal, run `npm run demo`.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  I[Inbox] --> R[Reader] --> C[Checker] --> W[Writer]
-  C --> D[Done]
-  W --> D
-  D -->|a mistake| P[Mistake]
-  P --> L[New lesson]
-  L -->|try it on past work| T{Better?}
-  T -->|yes| B[Lesson book]
-  T -->|no, try again| L
-  B --> R & C & W
+  I[Inbox] --> S[Sorter]
+  S -->|bill| R[Reader]
+  R --> P[Pricer] --> C[Checker]
+  R --> M[Matcher] --> C
+  C -->|not right| W[Writer]
+  S -->|delivery| N[Counter] -->|short| H[Chaser]
+  S -->|question| A[Helper]
 ```
 
-- **A job is a file.** Each agent is one page of plain text in [`colony/workers`](colony/workers). Add a page to add an agent.
-- **Mistakes become lessons.** The team writes a lesson, tries it on past work, and keeps it only if nothing gets worse. Every agent that needs the lesson gets it.
-- **Trust is earned.** New agents check in often. Good work earns them more room.
+- **One shared list.** Every free agent takes the next job that is ready. Many kinds of agent, and many copies of one, work at the same time.
+- **A job is a file.** Each agent is one page of plain text in [`colony/workers`](colony/workers). Add a page to add an agent. The page says whose answers it needs, and the swarm finds the order by itself.
+- **Mistakes become lessons.** The team writes a lesson, tries it on past work, and keeps it only if nothing gets worse. Every copy has it at once.
+- **Trust is earned.** A new agent does a few jobs and waits for a look. Good work earns it more room.
 - **They ask for more.** When the inbox is empty, the team suggests what to do next.
+
+In the sample week, the work grows from 24 papers a day to 60. The questions for a person go from 9 to 4.
 
 ## Use it for your own work
 
@@ -55,7 +56,7 @@ flowchart LR
 
 ## Built on
 
-- One runtime dependency, the Claude SDK. The rest is about a thousand lines you can read in one sitting.
+- One runtime dependency, the Claude SDK. The rest is about a thousand lines of code that you can read in one sitting.
 - Agents only have the tools on their own list. Money, deletions and messages to other people go through a person.
 - A daily token limit, a stop button and a log of every step.
 

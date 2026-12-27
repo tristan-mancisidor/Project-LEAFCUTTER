@@ -5,7 +5,10 @@ export type Answers = Record<string, string>
 /** One agent, read from a file in colony/workers. */
 export type Worker = {
   name: string; job: string; instructions: string
-  after?: string
+  /** The workers whose answers it needs. It starts when all of them are ready. */
+  after: string[]
+  /** Start only when this worker is done with every earlier task. For work that compares tasks. */
+  waits?: string
   when?: { worker: string; answer: string; not: boolean; value: string }
   lookups: string[]; actions: string[]
   /** The answers it must give. A list of choices means it must pick one of them. */
@@ -45,6 +48,9 @@ export type Task = {
   status: 'waiting' | 'done' | 'failed'; error?: string; steps: Record<string, Step>
 }
 
+/** What a worker answered, with a person's correction on top. */
+export const said = (step: Step): Answers => ({ ...step.answers, ...step.right })
+
 export type Lesson = { id: string; text: string; workers: string[]; task: string; tested: number; at: string; active: boolean }
 export type Mistake = {
   task: string; worker: string; got: Answers; right: Answers; at: string
@@ -59,7 +65,7 @@ export type State = {
 }
 
 export type Limits = {
-  model: string; effort: 'low' | 'medium' | 'high'; tokensPerDay: number; workersAtOnce: number
+  model: string; effort: 'low' | 'medium' | 'high'; tokensPerDay: number; agentsAtOnce: number
   startLevel: Level; promoteAfter: { new: number; trusted: number }; spotCheckEvery: number; asksForWork: boolean
 }
 export type Config = { company: string; workers: Worker[]; limits: Limits }

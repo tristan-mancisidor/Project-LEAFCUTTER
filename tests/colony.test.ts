@@ -11,7 +11,7 @@ import { loadConfig, parseWorker, checkConfig } from '../src/config.ts'
 import { checkFolders } from '../src/intake.ts'
 import { firstBadLine, Log } from '../src/log.ts'
 import { Store } from '../src/store.ts'
-import type { Brain, Config, Level, Risk, Tools } from '../src/types.ts'
+import type { Answers, Brain, Config, Level, Risk, Tools } from '../src/types.ts'
 
 const sampleConfig = () => loadConfig(new URL('../colony', import.meta.url).pathname, sample)
 const temp = () => mkdtempSync(join(tmpdir(), 'leafcutter-test-'))
@@ -113,7 +113,7 @@ test('a lesson must be one short line', async () => {
 })
 
 test('the daily token limit holds with many calls at once, and work goes on the next day', async () => {
-  const { colony, calls } = small({ limits: { tokensPerDay: 250, workersAtOnce: 8 }, work: () => ({ tokens: 100 }) })
+  const { colony, calls } = small({ limits: { tokensPerDay: 250, agentsAtOnce: 8 }, work: () => ({ tokens: 100 }) })
   for (let i = 0; i < 8; i++) colony.add('s', 't')
   await colony.run()
   assert.equal(calls(), 2)
@@ -167,43 +167,140 @@ test('veterans get a spot check', async () => {
   colony.add('s', 't'); await colony.run(); assert.equal(colony.cards()[0]!.kind, 'check')
 })
 
-test('the sample week: two mistakes, two lessons, fewer questions', async () => {
-  const colony = new Colony({ config: sampleConfig(), tools: sample, brain: demoBrain, store: new Store(temp()) })
-  const week = new Week(colony)
-  const yes = async () => { for (const c of colony.cards()) await colony.answer(c.id, c.hash, true) }
-  await week.nextDay(); assert.equal(colony.cards().length, 4); await yes()
-  await week.nextDay(); assert.equal(colony.cards().length, 3)
-  await week.nextDay()
-  assert.equal(colony.s.waste.length, 2)
-  assert.equal(colony.s.lessons.length, 2)
-  assert.equal(colony.s.tasks[7]!.steps.writer!.records[0]!.status, 'withdrawn', 'an email built on a mistake is taken back')
-  assert.equal(colony.s.tasks[9]!.steps.checker!.answers.verdict, 'duplicate')
-  assert.equal(colony.s.tasks[10]!.steps.checker!.answers.verdict, 'match')
-  assert.equal(readFileSync(join(colony.store.dir!, 'filed-bills.jsonl'), 'utf8').includes('TT-0047'), false)
-})
+const sampleTeam = () => {
+  const colony = new Colony({ config: sampleConfig(), tools: sample, brain: demoBrain(), store: new Store(temp()) })
+  const yes = async () => {
+    let n = 0
+    for (let c = colony.cards()[0]; c; c = colony.cards()[0]) { await colony.answer(c.id, c.hash, true); await colony.run(); n++ }
+    return n
+  }
+  const about = (source: string) => colony.s.tasks.find((t) => t.source.endsWith(source))!
+  return { colony, week: new Week(colony), yes, about }
+}
 
-test('a yes covers the work before it, and later news still wins', async () => {
-  const colony = new Colony({ config: sampleConfig(), tools: sample, brain: demoBrain, store: new Store(temp()) })
-  const week = new Week(colony)
-  await week.nextDay(); await week.nextDay()
-  for (const c of colony.cards()) await colony.answer(c.id, c.hash, true)
-  assert.equal(colony.s.tasks[7]!.steps.checker!.result, 'right')
+test('the sample week: more work, fewer questions, two lessons', async () => {
+  const { colony, week, yes, about } = sampleTeam()
+  await week.nextDay(); assert.equal(await yes(), 9)
+  await week.nextDay(); assert.equal(await yes(), 4)
+  assert.equal(colony.s.tasks.length, 60)
   await week.nextDay()
-  assert.equal(colony.s.tasks[7]!.steps.checker!.result, 'wrong')
+  assert.deepEqual(colony.s.waste.map((m) => m.worker), ['matcher', 'pricer'])
   assert.equal(colony.s.waste[1]!.thrownOut.length, 1)
   assert.equal(colony.s.lessons.length, 2)
+  assert.equal(about('bill QS 207').steps.checker!.answers.verdict, 'duplicate')
+  assert.equal(about('bill TT-0046').steps.checker!.answers.verdict, 'match')
+  assert.equal(await yes(), 4)
+  const filed = readFileSync(join(colony.store.dir!, 'filed-bills.jsonl'), 'utf8')
+  assert.equal(filed.includes('TT-0047'), false)
+  assert.ok(colony.s.tasks.every((t) => t.status === 'done'))
 })
 
-test('a person can correct an earlier worker from a later card', async () => {
-  const colony = new Colony({ config: sampleConfig(), tools: sample, brain: demoBrain, store: new Store(temp()) })
-  const week = new Week(colony)
-  await week.nextDay(); await week.nextDay()
-  const other = colony.cards().find((x) => x.question === 'Email Quillwort Seeds?')!
-  await colony.answer(other.id, other.hash, true)
+test('an email built on a mistake is taken back', async () => {
+  const { colony, week, yes, about } = sampleTeam()
+  await week.nextDay(); await yes(); await week.nextDay()
+  const task = about('bill TT-0045')
+  await colony.report(task.id, { worker: 'pricer', right: { price: 'same' } })
+  assert.equal(task.steps.writer!.records[0]!.status, 'withdrawn')
+})
+
+test('a person can correct an earlier worker from a later card, and later news wins over a yes', async () => {
+  const { colony, week, yes, about } = sampleTeam()
+  await week.nextDay(); await yes(); await week.nextDay()
   const c = colony.cards().find((x) => x.question === 'Email Tansy Tools?')!
-  await colony.answer(c.id, c.hash, false, { worker: 'checker', right: { verdict: 'match' } })
-  assert.equal(colony.s.waste[0]!.worker, 'checker')
-  assert.deepEqual(colony.lessonsFor('checker'), ['A delivery fee of up to $15 on its own line is fine.'])
+  assert.deepEqual([...new Set(c.fix!.map((f) => f.worker))].sort(), ['checker', 'matcher', 'pricer', 'reader', 'sorter', 'writer'])
+  await colony.answer(c.id, c.hash, true)
+  assert.equal(about('bill TT-0045').steps.pricer!.result, 'right')
+  const q = colony.cards().find((x) => x.question === 'Email Quillwort Seeds?')!
+  await colony.answer(q.id, q.hash, false, { worker: 'pricer', right: { price: 'same' } })
+  assert.equal(colony.s.waste[0]!.worker, 'pricer')
+  await colony.report(about('bill TT-0045').id, { worker: 'pricer', right: { price: 'same' } })
+  assert.equal(about('bill TT-0045').steps.pricer!.result, 'wrong')
+})
+
+/** Three workers on one paper: two look at it side by side, and one joins their answers. */
+function swarm(work: (worker: string, input: { text: string; before: Record<string, Answers> }) => Promise<void> | void, limits: Partial<Config['limits']> = {}, head = '') {
+  const w = (name: string, lines: string) => parseWorker(name, `---\nname: ${name}\njob: j\n${lines}\nanswers: a\njudged: a\n---\n`)
+  const tools: Tools = { lookups: {}, actions: {} }
+  const config: Config = { company: '', workers: [w('join', 'after: left, right'), w('left', `after: first\n${head}`), w('right', 'after: first'), w('first', '')], limits: { ...sampleConfig().limits, startLevel: 'trusted', asksForWork: false, ...limits } }
+  checkConfig(config, tools)
+  const brain: Brain = {
+    reserve: 1, work: async ({ worker, input }) => { await work(worker.name, input); return { answers: { a: `${worker.name}!` }, actions: [], unsure: false, why: '', tokens: 0 } },
+    teach: async () => ({ text: 'x', workers: [], tokens: 0 }), suggest: async () => ({ text: null, tokens: 0 }),
+  }
+  return new Colony({ config, tools, brain })
+}
+const pause = (ms = 5) => new Promise<void>((r) => setTimeout(r, ms))
+
+test('different workers and copies of one worker are busy together, within the limit', async () => {
+  let now = 0, most = 0, kinds = 0
+  const at = new Map<string, number>()
+  const colony = swarm(async (name) => {
+    now++; at.set(name, (at.get(name) ?? 0) + 1)
+    most = Math.max(most, now); kinds = Math.max(kinds, [...at.values()].filter((n) => n > 0).length)
+    await pause(); now--; at.set(name, at.get(name)! - 1)
+  }, { agentsAtOnce: 5 })
+  for (let i = 0; i < 12; i++) colony.add('s', String(i))
+  await colony.run()
+  assert.equal(most, 5)
+  assert.ok(kinds > 1)
+  assert.ok(colony.s.tasks.every((t) => t.status === 'done' && Object.keys(t.steps).length === 4))
+})
+
+test('a worker that joins answers starts once, after all of them', async () => {
+  const seen: string[][] = []
+  const colony = swarm(async (name, { before }) => { if (name === 'left') await pause(15); if (name === 'join') seen.push(Object.keys(before).sort()) })
+  colony.add('s', 't'); await colony.run()
+  assert.deepEqual(seen, [['first', 'left', 'right']])
+})
+
+test('a branch that a task does not need does not hold up the join', async () => {
+  const colony = swarm(() => {}, {}, 'when: first.a is other')
+  colony.add('s', 't'); await colony.run()
+  assert.deepEqual(Object.keys(colony.s.tasks[0]!.steps).sort(), ['first', 'join', 'right'])
+  assert.equal(colony.s.tasks[0]!.status, 'done')
+})
+
+test('work that compares tasks waits for every earlier one', async () => {
+  const order: string[] = []
+  const colony = swarm(async (name, { text }) => { if (name === 'first' && text === 'slow') await pause(20); order.push(`${name} ${text}`) }, {}, 'waits: first')
+  colony.add('s', 'slow'); colony.add('s', 'fast'); await colony.run()
+  assert.ok(order.indexOf('left fast') > order.indexOf('first slow'))
+  assert.ok(order.indexOf('right fast') < order.indexOf('first slow'))
+})
+
+test('a person does not wait for a long run to end', async () => {
+  let done = 0
+  const colony = swarm(async () => { await pause(2); done++ }, { agentsAtOnce: 2 })
+  for (let i = 0; i < 50; i++) colony.add('s', 't')
+  const run = colony.run()
+  await pause()
+  await colony.report('T1', { ok: true })
+  assert.ok(done < 20, `${done} jobs ran first`)
+  await run; await colony.run()
+  assert.equal(done, 200)
+})
+
+test('later workers use a corrected answer', async () => {
+  let got = ''
+  let bad = true
+  const colony = swarm((name, { before }) => { if (name === 'join') got = before.left!.a!; if (name === 'right' && bad) throw new Error('no') })
+  colony.add('s', 't'); await colony.run()
+  await colony.report('T1', { worker: 'left', right: { a: 'better' } })
+  bad = false
+  const c = colony.cards().find((x) => x.id === 'T1-failed')!
+  await colony.answer(c.id, c.hash, true); await colony.run()
+  assert.equal(got, 'better')
+})
+
+test('a new worker shows a few jobs first, and does not flood people with questions', async () => {
+  const { colony } = small({ level: 'new', work: () => act('safe') })
+  for (let i = 0; i < 20; i++) colony.add('s', 't')
+  await colony.run()
+  assert.equal(colony.cards().length, 3)
+  for (const c of colony.cards()) await colony.answer(c.id, c.hash, true)
+  await colony.run()
+  assert.equal(colony.cards().length, 0)
+  assert.ok(colony.s.tasks.every((t) => t.status === 'done'))
 })
 
 test('the log shows a change', () => {

@@ -41,19 +41,26 @@ function card(c) {
   const acts = el('div', { className: 'acts' }, button(c.yes, 'go', () => say(true)), button(c.no, 'plain', () => {
     if (!c.fix) return say(false)
     acts.hidden = true
-    const inputs = c.fix.map((f) => f.choices
+    // One mistake at a time. The first worker that went wrong misled the ones after it.
+    const names = [...new Set(c.fix.map((f) => f.worker))]
+    const who = el('select', { name: 'who' }, ...names.map((n) => el('option', { value: n, textContent: `the ${n}`, selected: n === c.worker })))
+    const input = (f) => f.choices
       ? el('select', { name: f.name }, ...f.choices.map((o) => el('option', { value: o, textContent: o, selected: o === f.got })))
-      : el('input', { name: f.name, value: f.got, maxLength: 500 }))
-    const label = (f) => `${f.name.replaceAll('_', ' ')}, from the ${f.worker}`
-    box.append(el('div', { className: 'fix' }, el('p', { textContent: 'What went wrong?' }),
-      ...inputs.map((i, n) => el('label', { textContent: label(c.fix[n]) }, i)),
+      : el('input', { name: f.name, value: f.got, maxLength: 500 })
+    const fields = el('div')
+    let inputs
+    const show = () => {
+      inputs = c.fix.filter((f) => f.worker === who.value).map((f) => ({ f, i: input(f) }))
+      fields.replaceChildren(...inputs.map(({ f, i }) => el('label', { textContent: `The right ${f.name.replaceAll('_', ' ')}` }, i)))
+    }
+    who.onchange = show
+    show()
+    box.append(el('div', { className: 'fix' }, el('label', { textContent: 'Who went wrong first?' }, who), fields,
       el('div', { className: 'acts' }, button('Teach the team', 'go', () => {
-        // One mistake at a time. The first worker that went wrong misled the ones after it.
-        const first = c.fix.find((f, n) => inputs[n].value !== f.got)?.worker
-        if (!first) return oops(new Error('Change the answer first, or choose “Just say no”.'))
-        say(false, { worker: first, right: Object.fromEntries(inputs.filter((_, n) => c.fix[n].worker === first).map((i) => [i.name, i.value])) })
+        if (inputs.every(({ f, i }) => i.value === f.got)) return oops(new Error('Change the answer first, or choose “Just say no”.'))
+        say(false, { worker: who.value, right: Object.fromEntries(inputs.map(({ i }) => [i.name, i.value])) })
       }), button('Just say no', 'plain', () => say(false)))))
-    inputs[0].focus()
+    who.focus()
   }))
   const all = c.args && el('pre', { textContent: clear(Object.entries(c.args).map(([k, v]) => `${k}: ${v}`).join('\n')) })
   if (c.risky && all) box.append(all)
@@ -66,24 +73,28 @@ function card(c) {
 function quiet(s) {
   const next = s.demo?.next
   const [title, text] = s.stopped ? ['Stopped.', 'Nobody works until you start them again.']
-    : next === 'Monday' ? ['A new team.', 'Three agents start work today. They know the job, but not your habits.']
+    : s.resting ? ['Resting.', 'The team used its tokens for today. It starts again tomorrow (UTC).']
+    : s.waiting ? ['Working.', `${s.waiting} to go.`]
+    : next === 'Monday' ? ['A new team.', `${s.workers.length} kinds of agent start work today. They know the job, but not your habits.`]
     : next ? ['All done.', `The team asked what it needed. ${next} is next.`]
     : s.demo ? ['A good week.', `${s.tasks} tasks, ${s.waste.length} mistakes, ${s.lessons.filter((l) => l.active).length} lessons.`]
-    : s.resting ? ['Resting.', 'The team used its tokens for today. It starts again tomorrow (UTC).']
-    : s.waiting ? ['Working.', `${s.waiting} to go.`] : ['All done.', 'Add files to colony/inbox for more work.']
+    : ['All done.', 'Add files to colony/inbox for more work.']
   return el('div', { className: 'card new' }, el('h1', { textContent: title }), el('ul', {}, el('li', { textContent: text })),
-    el('div', { className: 'acts' }, s.stopped ? button('Start', 'go', () => send('start')) : next && button(`Start ${next}`, 'go', () => send('day'))))
+    el('div', { className: 'acts' }, s.stopped ? button('Start', 'go', () => send('start'))  : !s.waiting && next && button(`Start ${next}`, 'go', () => send('day'))))
 }
 
 function draw() {
   const s = state
-  const c = s.stopped ? undefined : s.cards[0]
-  const now = c ? c.hash : JSON.stringify([s.stopped, s.resting, s.waiting, s.demo, s.tasks])
+  // Keep the question that is on the screen, even when an older one comes in.
+  const c = s.stopped ? undefined : s.cards.find((x) => x.hash === shown) ?? s.cards[0]
+  const now = c ? c.hash : JSON.stringify([s.stopped, s.resting, s.waiting > 0, s.demo, s.tasks])
   if (now !== shown) { shown = now; $('now').replaceChildren(c ? card(c) : quiet(s)) }
+  else if (!c && s.waiting) $('now').querySelector('li').textContent = quiet(s).querySelector('li').textContent
+  walk.crowd(s.workers.reduce((n, w) => n + w.busy, 0))
   $('stop').hidden = s.stopped
   $('stop').disabled = false
   $('team').replaceChildren(...s.workers.map((w) => el('div', {}, el('h2', { textContent: w.name }), el('p', { textContent: w.job }),
-    el('p', { className: 'level', textContent: `${w.level[0].toUpperCase()}${w.level.slice(1)}` }), el('p', { textContent: w.busy ? 'working' : `${w.done} done` }))))
+    el('p', { className: 'level', textContent: `${w.level[0].toUpperCase()}${w.level.slice(1)}` }), el('p', { textContent: w.busy ? `${w.busy} at work, ${w.done} done` : `${w.done} done` }))))
   $('book').replaceChildren(...(s.lessons.length ? [el('h2', { textContent: 'What they learned' }), el('ul', {}, ...s.lessons.map((l) => {
     const tried = s.waste.find((m) => m.lesson === l.id)?.thrownOut.length
     return el('li', { className: l.active ? '' : 'off' }, el('div', {}, el('b', { textContent: l.text }),
@@ -97,6 +108,6 @@ function draw() {
 $('stop').onclick = () => { call('stop', {}).then((s) => { state = s; shown = undefined; draw() }, oops) }
 async function poll() {
   if (!busy) try { const s = await call('state'); if (!busy) { state = s; draw() } } catch (e) { oops(e) }
-  setTimeout(poll, state?.demo ? 5000 : 2000)
+  setTimeout(poll, state?.waiting ? 500 : 2000)
 }
 poll()

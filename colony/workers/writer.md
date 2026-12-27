@@ -1,6 +1,6 @@
 ---
 name: writer
-job: Follow up when a bill does not match.
+job: Follow up when a bill is not right.
 after: checker
 when: checker.verdict is not match
 lookups: orders.find, orders.open

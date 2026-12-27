@@ -1,6 +1,8 @@
 ---
 name: reader
 job: Pull the facts from each bill.
+after: sorter
+when: sorter.kind is bill
 answers: supplier, bill_no, order_no, total, delivery
 judged: bill_no, order_no, total
 ---

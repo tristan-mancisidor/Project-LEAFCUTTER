@@ -11,7 +11,7 @@ import { demoBrain } from './brain.ts'
 import { Week } from './week.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'leafcutter-'))
-const colony = new Colony({ config: loadConfig(fileURLToPath(new URL('../colony', import.meta.url)), tools), tools, brain: demoBrain, store: new Store(dir) })
+const colony = new Colony({ config: loadConfig(fileURLToPath(new URL('../colony', import.meta.url)), tools), tools, brain: demoBrain(), store: new Store(dir) })
 const week = new Week(colony)
 let shown = 0
 const DETAIL = new Set(['mistake', 'learned', 'lesson thrown out', 'promoted', 'moved down', 'denied', 'asked for work'])

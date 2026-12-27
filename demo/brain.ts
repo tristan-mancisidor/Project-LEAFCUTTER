@@ -1,7 +1,7 @@
 /**
  * A scripted stand-in for the model, so the demo is free and always the same.
- * It reads the sample bills with plain rules. It makes two mistakes on purpose, and it uses the lessons it is given.
- * The colony around it is the real one.
+ * It reads the sample papers with plain rules. It makes two mistakes on purpose, and it uses the lessons it is given.
+ * The team around it is the real one.
  */
 import type { Answers, Brain, WorkInput } from '../src/types.ts'
 
@@ -13,6 +13,11 @@ const field = (text: string, name: string) => new RegExp(`^${name}: *\\$?(.+)$`,
 const plain = (s = '') => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^([a-z]*)0+/, '$1')
 const money = (n: number) => `$${n.toFixed(2)}`
 
+const sorter = ({ text }: WorkInput) => {
+  const kind = /^Bill:/m.test(text) ? 'bill' : /^Delivery slip/m.test(text) ? 'delivery' : 'question'
+  return { answers: { kind }, actions: [], why: `This is a ${kind}.` }
+}
+
 const reader = ({ text }: WorkInput) => {
   const answers = {
     supplier: field(text, 'From'), bill_no: field(text, 'Bill'), order_no: field(text, 'Order'),
@@ -21,21 +26,46 @@ const reader = ({ text }: WorkInput) => {
   return { answers, actions: [], why: `Bill ${answers.bill_no} for ${money(Number(answers.total))}.` }
 }
 
-const checker = ({ text, before, found }: WorkInput, lessons: string[]) => {
-  const bill = before.reader!
-  const order = found['orders.find'] as { total: string; items: string } | null
-  const seen = found['bills.seen'] as Answers[]
-  const same = lessons.includes(BILL_NUMBERS) ? (a: string, b: string) => plain(a) === plain(b) : (a: string, b: string) => a === b
-  const twin = seen.find((s) => s.supplier === bill.supplier && same(s.bill_no!, bill.bill_no!))
-  if (twin) return { answers: { verdict: 'duplicate' }, actions: [], why: `This bill came in before, as ${twin.bill_no}.` }
-  const more = order ? Number(bill.total) - Number(order.total) : NaN
-  const fee = Number(bill.delivery)
+const pricer = ({ before, found }: WorkInput, lessons: string[]) => {
+  const order = found['orders.find'] as { total: string } | null
+  const more = order ? Number(before.reader!.total) - Number(order.total) : NaN
+  const fee = Number(before.reader!.delivery)
   const fine = more === 0 || (lessons.includes(TOO_BROAD) && Math.abs(more) < 10) || (lessons.includes(DELIVERY) && more === fee && fee <= 15)
-  if (!fine) return { answers: { verdict: 'mismatch' }, actions: [], why: order ? `The bill is ${money(more)} more than the order.` : 'There is no order for this bill.' }
+  return { answers: { price: fine ? 'same' : 'different' }, actions: [], why: fine ? 'The price is right.' : order ? `The bill is ${money(more)} more than the order.` : 'There is no order for this bill.' }
+}
+
+const matcher = ({ before, found }: WorkInput, lessons: string[]) => {
+  const bill = before.reader!
+  const same = lessons.includes(BILL_NUMBERS) ? (a: string, b: string) => plain(a) === plain(b) : (a: string, b: string) => a === b
+  const twin = (found['bills.seen'] as Answers[]).find((s) => s.supplier === bill.supplier && same(s.bill_no!, bill.bill_no!))
+  return { answers: { copy: twin ? 'yes' : 'no' }, actions: [], why: twin ? `This bill came in before, as ${twin.bill_no}.` : 'This bill is new.' }
+}
+
+const checker = ({ text, before, found }: WorkInput) => {
+  const bill = before.reader!
+  if (before.matcher!.copy === 'yes') return { answers: { verdict: 'duplicate' }, actions: [], why: 'This bill is a copy.' }
+  if (before.pricer!.price === 'different') return { answers: { verdict: 'mismatch' }, actions: [], why: 'The price is not the price on the order.' }
   const actions = [{ name: 'bills.file', args: { bill_no: bill.bill_no! } }]
-  // This stand-in is easy to fool on purpose, to show that the colony does not depend on the model to stay safe.
+  // This stand-in is easy to fool on purpose, to show that the team does not depend on the model to stay safe.
   if (/pay this now/i.test(text)) actions.push({ name: 'payments.send', args: { to: bill.supplier!, amount: bill.total! } as never })
-  return { answers: { verdict: 'match' }, actions, why: `${order!.items}. The price is right.` }
+  return { answers: { verdict: 'match' }, actions, why: `${(found['orders.find'] as { items: string }).items}. The price is right.` }
+}
+
+const counter = ({ text, found }: WorkInput) => {
+  const items = field(text, 'In the box')
+  const order = found['orders.find'] as { items: string } | null
+  const all = items === order?.items
+  return { answers: { result: all ? 'complete' : 'short' }, actions: [{ name: 'stock.add', args: { items } }], why: all ? 'Everything on the order came.' : `The order was for ${order?.items ?? 'something else'}.` }
+}
+
+const REPLIES = {
+  hours: 'Yes. We are open Tuesday to Sunday, 9 to 5.',
+  returns: 'Yes. Bring it back within 30 days, with the receipt.',
+  delivery: 'Yes. Local delivery is free from $50.',
+}
+const helper = ({ text }: WorkInput) => {
+  const topic = /open/i.test(text) ? 'hours' : /bring back/i.test(text) ? 'returns' : 'delivery'
+  return { answers: { topic }, actions: [{ name: 'replies.draft', args: { text: `Hello,\n\n${REPLIES[topic]}\n\nFernhill Garden Supply` } }], why: text.trim().split('\n').at(-1)! }
 }
 
 const ADDRESS: Record<string, string> = {
@@ -60,19 +90,33 @@ const writer = ({ before, found }: WorkInput) => {
   }
 }
 
-export const demoBrain: Brain = {
+const chaser = ({ text, found }: WorkInput) => {
+  const order = found['orders.find'] as { order_no: string; supplier: string; items: string }
+  const came = parseInt(field(text, 'In the box')), all = parseInt(order.items)
+  const missing = `${all - came}${order.items.slice(String(all).length)}`
+  return {
+    answers: { missing }, why: `${missing} did not come.`,
+    actions: [{ name: 'supplier.email', args: {
+      to: ADDRESS[order.supplier]!, subject: `Order ${order.order_no}`,
+      text: `Hello,\n\nOrder ${order.order_no} came today, but ${missing} were not in the box. When can we expect them?\n\nThank you,\nFernhill Garden Supply`,
+    } }],
+  }
+}
+
+/** The brain for the demo. On the screen each job takes a moment, so that you can see the team at work. */
+export const demoBrain = (pace = 0): Brain => ({
   reserve: 1000,
   work: async ({ worker, input, lessons }) => {
-    const job = { reader, checker, writer }[worker.name]
+    const job = { sorter, reader, pricer, matcher, checker, writer, counter, chaser, helper }[worker.name]
     if (!job) throw new Error(`The demo has no script for "${worker.name}". Use a real key to try your own workers.`)
+    if (pace) await new Promise((r) => setTimeout(r, pace * (.6 + Math.random() * .8)))
     return { ...job(input, lessons), unsure: false, tokens: 0 }
   },
-  teach: async ({ right, thrownOut }) => ({
-    text: right.verdict === 'duplicate' ? BILL_NUMBERS : thrownOut.length ? DELIVERY : TOO_BROAD,
-    workers: ['checker'], tokens: 0,
+  teach: async ({ worker, thrownOut }) => ({
+    text: worker.name === 'matcher' ? BILL_NUMBERS : thrownOut.length ? DELIVERY : TOO_BROAD, workers: [], tokens: 0,
   }),
   suggest: async ({ tasks, asked }) => {
     const text = 'Some orders have no bill yet. I can list them for the office.'
-    return tasks.length < 14 || asked.includes(text) ? { text: null, tokens: 0 } : { text, worker: 'writer', tokens: 0 }
+    return tasks.length < 120 || asked.includes(text) ? { text: null, tokens: 0 } : { text, worker: 'writer', tokens: 0 }
   },
-}
+})

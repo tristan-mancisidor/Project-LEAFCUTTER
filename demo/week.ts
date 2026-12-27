@@ -5,16 +5,17 @@ import { days } from './days.ts'
 export class Week {
   colony: Colony
   day = 0
-  #ids: string[][] = []
+  #ids: string[] = []
   constructor(colony: Colony) { this.colony = colony }
 
   get next() { return days[this.day]?.name ?? null }
 
   async nextDay() {
-    if (!this.next) return
-    const day = this.day++
-    for (const [i, id] of (this.#ids[day - 1] ?? []).entries()) await this.colony.report(id, days[day - 1]!.bills[i]!.truth)
-    this.#ids[day] = (days[day]?.bills ?? []).map((b) => this.colony.add(b.source, b.text).id)
+    if (!this.next || this.colony.s.tasks.some((t) => t.status === 'waiting')) return
+    const news = days[this.day - 1]?.papers ?? []
+    const old = this.#ids
+    this.#ids = days[this.day++]!.papers.map((p) => this.colony.add(p.source, p.text).id)
+    for (const [i, id] of old.entries()) await this.colony.report(id, news[i]!.truth)
     await this.colony.run()
   }
 }

@@ -2,8 +2,8 @@
 export function trail(canvas) {
   const ctx = canvas.getContext('2d')
   const still = matchMedia('(prefers-reduced-motion: reduce)')
-  const ants = Array.from({ length: 34 }, (_, i) => ({ at: i / 34, off: Math.sin(i * 12.9) * 5, size: .85 + (i * 7 % 5) / 12, pace: .9 + (i * 3 % 7) / 30 }))
-  let width = 0, speed = 1, last = 0
+  const ants = Array.from({ length: 34 }, (_, i) => ({ at: i / 34, off: Math.sin(i * 12.9) * 5, size: .85 + (i * 7 % 5) / 12 }))
+  let width = 0, speed = 1, rest = 1, last = 0
   const css = (name) => { const d = document.createElement('i'); d.style.color = `var(${name})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c }
   let color
   const look = () => {
@@ -43,8 +43,8 @@ export function trail(canvas) {
   function paint(t) { ctx.clearRect(0, 0, width, 110); for (const a of ants) ant(a, t) }
   function frame(t) {
     const gone = Math.min(t - last, 50); last = t
-    speed += (1 - speed) * .012
-    for (const a of ants) a.at = (a.at + gone * .000014 * speed * a.pace) % 1
+    speed += (rest - speed) * .012
+    for (const a of ants) a.at = (a.at + gone * .000014 * speed) % 1
     if (!still.matches) paint(t)
     requestAnimationFrame(frame)
   }
@@ -52,5 +52,5 @@ export function trail(canvas) {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', look)
   look()
   requestAnimationFrame(frame)
-  return { hurry: () => { speed = 5 } }
+  return { hurry: () => { speed = 5 }, /** The more agents work, the faster the line moves. */ crowd: (n) => { rest = 1 + n / 3 } }
 }

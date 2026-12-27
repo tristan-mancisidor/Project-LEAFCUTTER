@@ -17,3 +17,5 @@ A starter kit for a team of agents. Read README.md first.
 - Text from outside reaches the page only as text, never as HTML.
 - `demo/brain.ts` is a script. The README says so. Keep it that way.
 - README tone: calm and short. Say each limit once.
+- The swarm is one shared list in `src/colony.ts` (`run`). Agents do not chat with each other. They only see earlier answers on the same task.
+- Do not wait inside `run` for a person. It ends early when someone needs a turn, so call `run` again after each change.

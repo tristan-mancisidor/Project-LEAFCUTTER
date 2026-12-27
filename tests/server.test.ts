@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.ts'
 import { createApp } from '../web/server.ts'
 
 test('the screen answers only its own page, with the key', async () => {
-  const colony = new Colony({ config: loadConfig(new URL('../colony', import.meta.url).pathname, tools), tools, brain: demoBrain })
+  const colony = new Colony({ config: loadConfig(new URL('../colony', import.meta.url).pathname, tools), tools, brain: demoBrain() })
   const app = createApp(colony, 'right-key', new Week(colony))
   await new Promise<void>((r) => app.listen(0, '127.0.0.1', r))
   const { port } = app.address() as { port: number }
@@ -31,6 +31,8 @@ test('the screen answers only its own page, with the key', async () => {
     assert.equal((await call('POST', '/api/answer', key, 'x'.repeat(10_001))).code, 413)
     assert.equal((await call('POST', '/api/answer', key, 'nope')).code, 400)
     const day = await call('POST', '/api/day', key, '{}')
-    assert.equal(JSON.parse(day.text).cards.length, 4)
+    assert.equal(JSON.parse(day.text).waiting, 24)
+    await colony.run()
+    assert.equal(JSON.parse((await call('GET', '/api/state', key)).text).cards.length, 9)
   } finally { app.close() }
 })

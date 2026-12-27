@@ -19,9 +19,9 @@ npm run start:real
 
 Open the link it prints. The key at the end of the link is new each time and opens the screen, so keep it to yourself.
 
-Try the sample team first: put a bill in `colony/inbox` as a text file. You can copy the format from `demo/days.ts`.
+Try the sample team first: put a bill, a delivery slip or a question in `colony/inbox` as a text file. You can copy the format from `demo/days.ts`.
 
-Each call costs money. `tokensPerDay` in `colony/limits.json` sets the daily limit. The team rests when it gets there. Large files can go a little over, so set a spend limit in the Claude Console too.
+Each call costs money, and a bill in the sample takes five calls or more. `tokensPerDay` in `colony/limits.json` sets the daily limit. The team rests when it gets there. Large files can go a little over, so set a spend limit in the Claude Console too.
 
 ## 2. Describe your organization
 
@@ -34,9 +34,9 @@ Each file in `colony/workers` is one agent.
 ```
 ---
 name: checker
-job: Compare each bill with its order.
-after: reader
-lookups: orders.find, bills.seen
+job: Decide if each bill is right.
+after: pricer, matcher
+lookups: orders.find
 actions: bills.file
 answers: verdict(match | mismatch | duplicate)
 judged: verdict
@@ -46,7 +46,8 @@ How to do the job, in plain words.
 
 | Line | Meaning |
 |---|---|
-| `after` | The agent that works before this one. |
+| `after` | The agents whose answers it needs. It starts when all of them are ready. |
+| `waits` | Start only when this agent is done with every earlier task. Use it for work that compares tasks. |
 | `when` | Work only in some cases, such as `checker.verdict is not match`. |
 | `lookups` | What it can read. |
 | `actions` | What it can do. |
@@ -77,8 +78,8 @@ The team learns when it hears how the work turned out. You can answer on the scr
 |---|---|
 | `model`, `effort` | Which Claude model to use, and how hard it thinks. |
 | `tokensPerDay` | The daily limit. A day starts at midnight UTC. |
-| `workersAtOnce` | How many tasks run at the same time. |
-| `startLevel`, `promoteAfter` | Where new agents start, and how much good work moves them up. |
+| `agentsAtOnce` | How many agents work at the same time, all kinds together. |
+| `startLevel`, `promoteAfter` | Where new agents start, and how much good work moves them up. A new agent also stops at this many open questions. |
 | `spotCheckEvery` | How often a veteran's work gets a second look. |
 | `asksForWork` | Whether the team suggests new work. |
 

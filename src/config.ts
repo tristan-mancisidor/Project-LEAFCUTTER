@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Config, Level, Limits, Tools, Worker } from './types.ts'
 
-const KEYS = ['name', 'job', 'after', 'when', 'lookups', 'actions', 'answers', 'judged']
+const KEYS = ['name', 'job', 'after', 'waits', 'when', 'lookups', 'actions', 'answers', 'judged']
 const list = (s = '') => s.split(',').map((x) => x.trim()).filter(Boolean)
 
 export function parseWorker(file: string, source: string): Worker {
@@ -27,8 +27,8 @@ export function parseWorker(file: string, source: string): Worker {
   for (const j of judged) if (!answers.some((a) => a.name === j)) fail(`judged names "${j}", which is not an answer`)
   const w = f.when ? /^([\w-]+)\.(\w+) is (not )?(\S+)$/.exec(f.when) ?? fail('write when like "checker.verdict is not match"') : undefined
   return {
-    name: f.name!, job: f.job!, instructions: m[2]!.trim(), lookups: list(f.lookups), actions: list(f.actions), answers, judged,
-    ...(f.after && { after: f.after }),
+    name: f.name!, job: f.job!, instructions: m[2]!.trim(), lookups: list(f.lookups), actions: list(f.actions), answers, judged, after: list(f.after),
+    ...(f.waits && { waits: f.waits }),
     ...(w && { when: { worker: w[1]!, answer: w[2]!, not: !!w[3], value: w[4]! } }),
   }
 }
@@ -42,21 +42,26 @@ export function checkConfig(config: Config, tools: Tools) {
     if (names.filter((n) => n === w.name).length > 1) fail('two workers have this name')
     for (const l of w.lookups) if (!Object.hasOwn(tools.lookups, l)) fail(`there is no lookup "${l}" in colony/tools.ts`)
     for (const a of w.actions) if (!Object.hasOwn(tools.actions, a)) fail(`there is no action "${a}" in colony/tools.ts`)
-    if (w.after && !names.includes(w.after)) fail(`it comes after "${w.after}", which does not exist`)
-    const before: string[] = []
-    for (let p = w.after; p; p = config.workers.find((x) => x.name === p)?.after) {
-      if (p === w.name || before.includes(p)) fail('the workers wait for each other in a circle')
-      before.push(p)
+    const before = new Set<string>()
+    const walk = (x: Worker) => {
+      for (const p of x.after) {
+        if (p === w.name) fail('the workers wait for each other in a circle')
+        if (before.has(p)) continue
+        before.add(p)
+        walk(config.workers.find((y) => y.name === p) ?? fail(`it comes after "${p}", which does not exist`))
+      }
     }
+    walk(w)
+    if (w.waits && !before.has(w.waits)) fail(`"waits" names "${w.waits}", which does not work before it`)
     if (w.when) {
       const { worker, answer } = w.when
-      if (!before.includes(worker)) fail(`"when" names "${worker}", which does not work before it`)
+      if (!before.has(worker)) fail(`"when" names "${worker}", which does not work before it`)
       if (!config.workers.find((x) => x.name === worker)!.answers.some((a) => a.name === answer)) fail(`"when" names "${answer}", which is not an answer`)
     }
   }
   const l = config.limits
   const LEVELS: Level[] = ['new', 'trusted', 'veteran']
-  for (const [k, v] of Object.entries({ tokensPerDay: l.tokensPerDay, workersAtOnce: l.workersAtOnce, spotCheckEvery: l.spotCheckEvery, 'promoteAfter.new': l.promoteAfter?.new, 'promoteAfter.trusted': l.promoteAfter?.trusted }))
+  for (const [k, v] of Object.entries({ tokensPerDay: l.tokensPerDay, agentsAtOnce: l.agentsAtOnce, spotCheckEvery: l.spotCheckEvery, 'promoteAfter.new': l.promoteAfter?.new, 'promoteAfter.trusted': l.promoteAfter?.trusted }))
     if (!Number.isInteger(v) || (v as number) < 1) throw new Error(`limits.json: ${k} must be a whole number above 0`)
   if (!LEVELS.includes(l.startLevel)) throw new Error('limits.json: startLevel must be new, trusted or veteran')
 }
