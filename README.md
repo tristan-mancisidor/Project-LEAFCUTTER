@@ -51,7 +51,7 @@ flowchart LR
 
 ## Use it for your own work
 
-[SETUP.md](SETUP.md) takes you from the demo to your own team. The real mode uses [Claude](https://platform.claude.com) and your own API key.
+[SETUP.md](SETUP.md) takes you from the demo to your own team. The real mode uses [Claude](https://platform.claude.com) and your own API key. It has been tested against a stand-in for the API, but not yet with the real one, so start small and check the first results.
 
 ## Built on
 
