@@ -27,7 +27,15 @@ You need [Node](https://nodejs.org) 22.18 or newer. The demo is free and needs n
 npm start
 ```
 
-Open the link it prints. Nine kinds of agent start work at a made-up garden shop, and 120 bills, delivery slips and customer questions come in over three days. For the same week in the terminal, run `npm run demo`.
+Open the link it prints. Nine kinds of agent start work at a made-up garden shop. Over three days, 120 documents land in the inbox. A document is a small text file, and there are three kinds:
+
+- a **bill** from a supplier
+- a **delivery slip** that lists what came in a box
+- a **question** from a customer
+
+For your own work, a document can be any text file that needs work.
+
+For the same week in the terminal, run `npm run demo`.
 
 ## How it works
 

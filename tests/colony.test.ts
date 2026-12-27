@@ -217,7 +217,7 @@ test('a person can correct an earlier worker from a later card, and later news w
   assert.equal(about('bill TT-0045').steps.pricer!.result, 'wrong')
 })
 
-/** Three workers on one paper: two look at it side by side, and one joins their answers. */
+/** Three workers on one document: two look at it side by side, and one joins their answers. */
 function swarm(work: (worker: string, input: { text: string; before: Record<string, Answers> }) => Promise<void> | void, limits: Partial<Config['limits']> = {}, head = '') {
   const w = (name: string, lines: string) => parseWorker(name, `---\nname: ${name}\njob: j\n${lines}\nanswers: a\njudged: a\n---\n`)
   const tools: Tools = { lookups: {}, actions: {} }

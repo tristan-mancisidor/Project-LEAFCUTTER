@@ -1,6 +1,6 @@
 /**
  * A scripted stand-in for the model, so the demo is free and always the same.
- * It reads the sample papers with plain rules. It makes two mistakes on purpose, and it uses the lessons it is given.
+ * It reads the sample documents with plain rules. It makes two mistakes on purpose, and it uses the lessons it is given.
  * The team around it is the real one.
  */
 import type { Answers, Brain, WorkInput } from '../src/types.ts'

@@ -12,9 +12,9 @@ export class Week {
 
   async nextDay() {
     if (!this.next || this.colony.s.tasks.some((t) => t.status === 'waiting')) return
-    const news = days[this.day - 1]?.papers ?? []
+    const news = days[this.day - 1]?.docs ?? []
     const old = this.#ids
-    this.#ids = days[this.day++]!.papers.map((p) => this.colony.add(p.source, p.text).id)
+    this.#ids = days[this.day++]!.docs.map((p) => this.colony.add(p.source, p.text).id)
     for (const [i, id] of old.entries()) await this.colony.report(id, news[i]!.truth)
     await this.colony.run()
   }

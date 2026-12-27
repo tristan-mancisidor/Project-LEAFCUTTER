@@ -2,4 +2,5 @@ e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5  web/fonts/hank
 6e4f2958c3a7c4a80acde4e5a679abe7e01bc1e30b92be3c7a8b696ef401d101  web/fonts/newsreader.woff2
 f2ae05f895baa74a190f5fe0ead8e7c16b083501f93b5d81d086ef8ba3e237e8  docs/screen.png (first version, in history)
 338593fbcba7ba8d6612f80e1ea4e978a521ffc6bc16a453e54b8ea62715705f  docs/screen.png (second version, in history)
-d898f78c1a53b1b864060aedd27144242f3ade8006ca51c5bf0ab97f863f419b  docs/screen.png
+d898f78c1a53b1b864060aedd27144242f3ade8006ca51c5bf0ab97f863f419b  docs/screen.png (third version, in history)
+f2454fa64dc0684f357067b0b34c5d7600b6755b8bd65fd46fe94288ac7b51ee  docs/screen.png
