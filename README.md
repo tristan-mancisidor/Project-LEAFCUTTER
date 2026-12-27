@@ -1,12 +1,23 @@
 # Project LEAFCUTTER
 
-**A small colony of AI agents that shares the work and learns from its mistakes.**
+**A team of AI agents that takes on repetitive work, and gets better at it by learning from its own mistakes.**
 
-Leafcutter ants run farms with no one in charge. Each ant has a job. When a leaf turns out to be bad for the garden, the ants learn from [the colony's waste pile](https://pmc.ncbi.nlm.nih.gov/articles/PMC5342182) and stop bringing it home.
+Every organization has work that is boring, constant and easy to get wrong: matching bills to orders, sorting requests, chasing missing details. LEAFCUTTER is a free starter kit for handing that work to a team of agents. You describe the jobs in plain words. The team does them, shares what it learns, and asks for more when it runs out.
 
-This is a starter kit for a team of agents that works the same way. Give each agent a job, point the team at your work, and let it get better at it.
+## What it does for you
 
-![One question from the team: Email Quillwort Seeds? A line of ants walks above it.](docs/screen.png)
+- **Clears routine work.** Files go in, and each agent does its part and passes the work on.
+- **Makes fewer repeat mistakes.** When something goes wrong, the team writes a lesson and tests it before anyone uses it.
+- **Needs less of your time as it goes.** Agents check in often at first, and less as their work holds up.
+- **Shows its work.** Every step is in a log, so you can see what happened and why.
+
+## Who it is for
+
+- **Companies.** One IT person can set it up. Start with one job, then add more.
+- **Nonprofits, schools and small groups.** Give the paperwork to the team and keep people on the work that needs people.
+- **Individuals.** It runs on one computer. Use it for your own bills, forms or freelance paperwork.
+
+![One question from the team: Email Quillwort Seeds? The full email shows above the Yes and No buttons.](docs/screen.png)
 
 ## Try it
 
@@ -25,15 +36,15 @@ flowchart LR
   I[Inbox] --> R[Reader] --> C[Checker] --> W[Writer]
   C --> D[Done]
   W --> D
-  D -->|a mistake| P[Waste pile]
+  D -->|a mistake| P[Mistake]
   P --> L[New lesson]
   L -->|try it on past work| T{Better?}
   T -->|yes| B[Lesson book]
-  T -->|no| P
+  T -->|no, try again| L
   B --> R & C & W
 ```
 
-- **A job is a file.** Each agent is one page of plain text in [`colony/workers`](colony/workers). Add a page and the team grows.
+- **A job is a file.** Each agent is one page of plain text in [`colony/workers`](colony/workers). Add a page to add an agent.
 - **Mistakes become lessons.** The team writes a lesson, tries it on past work, and keeps it only if nothing gets worse. Every agent that needs the lesson gets it.
 - **Trust is earned.** New agents check in often. Good work earns them more room.
 - **They ask for more.** When the inbox is empty, the team suggests what to do next.
@@ -45,10 +56,12 @@ flowchart LR
 ## Built on
 
 - One runtime dependency, the Claude SDK. The rest is about a thousand lines you can read in one sitting.
-- Agents only have the tools on their own list. Money, deletions and messages that leave the company go through a person.
+- Agents only have the tools on their own list. Money, deletions and messages to other people go through a person.
 - A daily token limit, a stop button and a log of every step.
 
 The demo uses a script in place of the model, so it is always the same. The company, the bills and the people in it are made up.
+
+The name comes from leafcutter ants, which share the work and [learn from their mistakes](https://pmc.ncbi.nlm.nih.gov/articles/PMC5342182) too.
 
 ## License
 

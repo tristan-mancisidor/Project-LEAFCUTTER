@@ -27,7 +27,7 @@ export async function checkFolders(colony: Colony, dir: string, state: string) {
       try {
         const o = JSON.parse(text) as { task: string; ok?: boolean; worker: string; right: Answers }
         await colony.report(o.task, o.ok === true ? { ok: true } : { worker: o.worker, right: o.right ?? {} })
-      } catch (e) { colony.log.add('colony', 'could not read', `${name}: ${(e as Error).message}`) }
+      } catch (e) { colony.log.add('team', 'could not read', `${name}: ${(e as Error).message}`) }
     })
   })
   for (const tell of news) await tell()

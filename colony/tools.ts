@@ -14,7 +14,8 @@ import type { Answers, Tools } from '../src/types.ts'
 type Order = { order_no: string; supplier: string; items: string; total: string }
 const orders = JSON.parse(readFileSync(new URL('./data/orders.json', import.meta.url), 'utf8')) as Order[]
 const save = (dir: string, file: string, row: Answers) => appendFileSync(join(dir, file), JSON.stringify(row) + '\n', { mode: 0o600 })
-const supplier = (to: string) => ({ mossbank: 'Mossbank Pots', quillwort: 'Quillwort Seeds', tansy: 'Tansy Tools' })[/@(\w+)\.example\.com$/.exec(to)?.[1] ?? ''] ?? to
+/** A name stands in only for the exact address. Any other address is shown as it is. */
+const SUPPLIERS = new Map([['bills@mossbank.example.com', 'Mossbank Pots'], ['accounts@quillwort.example.com', 'Quillwort Seeds'], ['office@tansy.example.com', 'Tansy Tools']])
 
 export const tools: Tools = {
   lookups: {
@@ -48,7 +49,7 @@ export const tools: Tools = {
     },
     'supplier.email': {
       about: 'Write to a supplier.', risk: 'outside', args: { to: 'the address', subject: 'the subject', text: 'the email' },
-      ask: ({ to }) => `Email ${supplier(to!)}?`,
+      ask: ({ to }) => `Email ${SUPPLIERS.get(to!) ?? to}?`,
       run: (args, { dir, task }) => save(dir, 'outbox.jsonl', { ...args, task: task.id }),
     },
     'payments.send': {

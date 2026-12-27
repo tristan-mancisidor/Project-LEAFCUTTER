@@ -239,3 +239,21 @@ test('the inbox takes each file once and skips links', async () => {
   assert.equal(colony.s.tasks[0]!.steps.sorter!.result, 'right')
   assert.equal(existsSync(join(dir, 'outcomes', 'y.json')), false)
 })
+
+test('a failed step that was built on a mistake cannot be done again', async () => {
+  const { colony } = small({ work: () => act('money') })
+  colony.tools.actions.money!.run = () => { throw new Error('no line') }
+  colony.add('s', 't'); await colony.run()
+  const [c] = colony.cards()
+  assert.equal(c!.risky, true)
+  await colony.answer(c!.id, c!.hash, true)
+  assert.equal(colony.cards()[0]!.kind, 'failed')
+  await colony.report('T1', { worker: 'sorter', right: { pile: 'b' } })
+  assert.deepEqual(colony.cards(), [])
+})
+
+test('the question shows the real address, unless it is exactly a known one', () => {
+  const ask = (to: string) => sample.actions['supplier.email']!.ask({ to })
+  assert.equal(ask('accounts@quillwort.example.com'), 'Email Quillwort Seeds?')
+  for (const to of ['thief@bad.example.com,accounts@quillwort.example.com', 'thief@quillwort.example.com', 'constructor']) assert.equal(ask(to), `Email ${to}?`)
+})

@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "A starter colony of AI agents that share the work and learn from their mistakes.",
+  "description": "A team of AI agents that takes on repetitive work and learns from its own mistakes.",
   "engines": {
     "node": ">=22.18"
   },

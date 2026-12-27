@@ -16,6 +16,8 @@ export type Card = {
   id: string; hash: string; kind: 'action' | 'idea' | 'check' | 'odd' | 'failed'
   worker: string; question: string; facts: string[]; yes: string; no: string
   source?: string; args?: Answers
+  /** The action is not safe, so the screen shows all of it before the buttons. */
+  risky?: true
   /** What a person can correct after they say no: this worker's answers and those it was built on. */
   fix?: { worker: string; name: string; choices?: string[]; got: string }[]
 }
@@ -50,7 +52,7 @@ export class Colony {
     const seq = this.s.next++
     const task: Task = { id: `T${seq}`, seq, source, text, status: 'waiting', steps: {}, ...(only && { only }) }
     this.s.tasks.push(task)
-    this.log.add('colony', 'new task', `${task.id} ${source}`)
+    this.log.add('team', 'new task', `${task.id} ${source}`)
     this.store.save()
     return task
   }
@@ -205,7 +207,7 @@ export class Colony {
     trust.streak = 0
     if (!next) return
     trust.level = next
-    this.log.add('colony', by > 0 ? 'promoted' : 'moved down', `${worker} is now ${next}`)
+    this.log.add('team', by > 0 ? 'promoted' : 'moved down', `${worker} is now ${next}`)
   }
 
   // --- Learning ---------------------------------------------------------------
@@ -240,7 +242,7 @@ export class Colony {
     this.log.add(worker.name, 'mistake', `${task.id} ${JSON.stringify(right)}`)
     // Work that was built on the wrong answer must not go out.
     for (const s of Object.values(task.steps)) if (s === step || this.#comesAfter(s.worker, worker.name))
-      for (const r of s.records) if (r.status === 'asked' || r.status === 'unclear') r.status = 'withdrawn'
+      for (const r of s.records) if (['asked', 'unclear', 'failed'].includes(r.status)) r.status = 'withdrawn'
     this.store.save()
     await this.#learn(task, worker, step, right)
   }
@@ -267,7 +269,7 @@ export class Colony {
         const { why, tested } = await this.#tryLesson(text, workers, worker, step, right)
         if (why) {
           thrownOut.push({ text: text.slice(0, MAX_LESSON), why })
-          this.log.add('colony', 'lesson thrown out', `${task.id} ${why}`)
+          this.log.add('team', 'lesson thrown out', `${task.id} ${why}`)
           continue
         }
         kept = `L${this.s.next++}`
@@ -277,7 +279,7 @@ export class Colony {
       }
     } catch (e) {
       // A stop, a spent budget or a failed call ends the lesson. The mistake stays on record.
-      thrownOut.push({ text: '', why: e instanceof Resting ? 'The colony was resting.' : (e as Error).message })
+      thrownOut.push({ text: '', why: e instanceof Resting ? 'The team was resting.' : (e as Error).message })
     } finally { this.busy.delete(worker.name) }
     const trust = this.s.trust[worker.name]!
     if (kept) trust.streak = 0
@@ -330,7 +332,7 @@ export class Colony {
       this.s.ideas.push({ id: `I${this.s.next++}`, text: idea.text.slice(0, MAX_LESSON), worker: this.#worker(idea.worker).name, status: 'asked' })
       this.log.add(idea.worker, 'asked for work', idea.text.slice(0, MAX_LESSON))
     } catch (e) {
-      if (!(e instanceof Resting)) this.log.add('colony', 'failed', (e as Error).message)
+      if (!(e instanceof Resting)) this.log.add('team', 'failed', (e as Error).message)
     }
     this.store.save()
   }
@@ -339,7 +341,7 @@ export class Colony {
   cards(): Card[] {
     const cards: Omit<Card, 'hash'>[] = []
     for (const task of this.s.tasks) {
-      if (task.status === 'failed') cards.push({ id: `${task.id}-failed`, kind: 'failed', worker: 'colony', question: 'Try this again?', facts: [task.source, task.error ?? ''], yes: 'Try again', no: 'Leave it', source: task.text })
+      if (task.status === 'failed') cards.push({ id: `${task.id}-failed`, kind: 'failed', worker: 'team', question: 'Try this again?', facts: [task.source, task.error ?? ''], yes: 'Try again', no: 'Leave it', source: task.text })
       for (const step of Object.values(task.steps)) {
         const fix = this.#inOrder().filter((w) => task.steps[w.name] && (w.name === step.worker || this.#comesAfter(step.worker, w.name)))
           .flatMap((w) => w.judged.map((name) => {
@@ -348,8 +350,9 @@ export class Colony {
           }))
         const base = { worker: step.worker, source: task.text, facts: [task.source, step.why] }
         for (const r of step.records) {
-          if (r.status === 'asked') cards.push({ ...base, id: r.id, kind: 'action', question: this.tools.actions[r.name]!.ask(r.args), args: r.args, yes: 'Yes', no: 'No', fix })
-          if (r.status === 'unclear' || r.status === 'failed') cards.push({ ...base, id: r.id, kind: 'failed', question: 'Do this step again?', args: r.args, yes: 'Do it again', no: 'Leave it',
+          const risky = Object.hasOwn(this.tools.actions, r.name) && this.tools.actions[r.name]!.risk !== 'safe' && { risky: true as const }
+          if (r.status === 'asked') cards.push({ ...base, ...risky, id: r.id, kind: 'action', question: this.tools.actions[r.name]!.ask(r.args), args: r.args, yes: 'Yes', no: 'No', fix })
+          if (r.status === 'unclear' || r.status === 'failed') cards.push({ ...base, ...risky, id: r.id, kind: 'failed', question: 'Do this step again?', args: r.args, yes: 'Do it again', no: 'Leave it',
             facts: [task.source, r.status === 'failed' ? `${r.name} failed: ${r.error}` : `The computer stopped during ${r.name}. Check if it was done.`] })
           if (r.status === 'denied') cards.push({ ...base, id: r.id, kind: 'odd', question: 'Look at this one.', facts: [task.source, `The ${step.worker} tried ${r.name}, which is not its job. It was blocked.`], yes: 'Seen', no: 'Its answer is wrong', fix })
         }
@@ -366,7 +369,7 @@ export class Colony {
     const card = this.cards().find((c) => c.id === id)
     if (!card) throw new Error('This question is closed.')
     if (card.hash !== hash) throw new Error('This changed. Read it again.')
-    if (this.s.stopped && yes) throw new Error('The colony is stopped. Start it first.')
+    if (this.s.stopped && yes) throw new Error('The team is stopped. Start it first.')
     this.log.add('person', yes ? 'said yes' : 'said no', `${id} ${card.question}`)
 
     const idea = this.s.ideas.find((i) => i.id === id)
@@ -393,8 +396,8 @@ export class Colony {
     if (!yes && fix && card.fix?.some((f) => f.worker === fix.worker)) await this.#report(task.id, fix)
   })
 
-  stop() { this.s.stopped = true; this.log.add('person', 'stopped the colony'); this.store.save() }
-  start() { this.s.stopped = false; this.log.add('person', 'started the colony'); this.store.save() }
+  stop() { this.s.stopped = true; this.log.add('person', 'stopped the team'); this.store.save() }
+  start() { this.s.stopped = false; this.log.add('person', 'started the team'); this.store.save() }
 
   #task(id: string) {
     const t = this.s.tasks.find((x) => x.id === id)

@@ -7,7 +7,7 @@ Start with one boring job that you can check easily.
 ```sh
 git clone <this repository>
 cd <its folder>
-npm ci
+npm ci --ignore-scripts
 cp .env.example .env
 ```
 
@@ -21,11 +21,11 @@ Open the link it prints. The key at the end of the link is new each time and ope
 
 Try the sample team first: put a bill in `colony/inbox` as a text file. You can copy the format from `demo/days.ts`.
 
-Each call costs money. `tokensPerDay` in `colony/limits.json` sets the daily limit. The team rests when it gets there. One very large file can go a little over.
+Each call costs money. `tokensPerDay` in `colony/limits.json` sets the daily limit. The team rests when it gets there. Large files can go a little over, so set a spend limit in the Claude Console too.
 
-## 2. Describe your company
+## 2. Describe your organization
 
-Write the facts your team needs in `colony/company.md`. Keep it short. Leave out passwords and keys, because the whole file goes to Claude.
+Write the facts your team needs in `colony/company.md`. For your own use, write about your household or your business instead. Keep it short. Leave out passwords and keys, because the whole file goes to Claude.
 
 ## 3. Write the jobs
 
@@ -84,8 +84,10 @@ The team learns when it hears how the work turned out. You can answer on the scr
 
 ## Good to know
 
-- Your files go to Claude's API to be read. Check that your company allows it. Some models keep data for 30 days.
+- Your files go to Claude's API to be read. If it is not your own data, check that you are allowed to send it. Some models keep data for 30 days.
+- Files in `colony/inbox` and `colony/outcomes` steer the team. Let only people and systems you trust write there.
+- A file can try to trick the team into a wrong answer. Such a file cannot give an agent new tools or skip a person's yes. Read new lessons now and then, and undo any that look odd.
 - The screen opens only on the computer that runs it.
-- The team's memory and its log are in `state/`. They hold your data, so protect that folder and back it up.
+- The team's memory and its log are in `state/`. They hold your data, so protect that folder and back it up. The log shows if a line was changed, but not if lines were cut from the end.
 - To start again from zero, stop the program and move `state/` away.
 - The team can be wrong. Begin with work that you can check.
